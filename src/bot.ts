@@ -7,8 +7,8 @@ export interface BotConfig {
 	channelId: string;
 }
 
-export const MAX_TAGS = 20;
-export const MAX_TAG_LEN = 64;
+export const MAX_TAGS = 40;
+export const MAX_TAG_LEN = 128;
 const INLINE_PAGE = 50;
 const LIST_LIMIT = 40;
 

@@ -40,7 +40,15 @@ cf d1 migrations apply c123d4bf-655a-4e62-b826-647165eb453c   # schema changes
 cf deploy                                                     # code changes
 ```
 
-Secrets (`BOT_TOKEN`, `WEBHOOK_SECRET`) are already stored on the Worker and survive deploys. To set or change them, put them in `.secrets.json` (gitignored) as `{"BOT_TOKEN": "...", "WEBHOOK_SECRET": "..."}` and run `cf deploy --secrets-file .secrets.json`.
+Secrets (`BOT_TOKEN`, `WEBHOOK_SECRET`) are already stored on the Worker and survive deploys. Their source of truth is Bitwarden Secrets Manager (project "Global"): `TELEGRAM_BOT_TOKEN_POURIVAULT` and `TELEGRAM_WEBHOOK_SECRET_POURIVAULT`. To set or change them on the Worker, write them to `.secrets.json` (gitignored) and deploy with it:
+
+```bash
+P=06d50d04-1450-4b0e-9b22-b47b0081541e
+bws secret list $P | jq '[.[] | select(.key | endswith("_POURIVAULT"))]
+  | {BOT_TOKEN: (.[] | select(.key == "TELEGRAM_BOT_TOKEN_POURIVAULT").value),
+     WEBHOOK_SECRET: (.[] | select(.key == "TELEGRAM_WEBHOOK_SECRET_POURIVAULT").value)}' > .secrets.json
+cf deploy --secrets-file .secrets.json
+```
 
 After changing the token, secret or commands, point the bot at the Worker again:
 

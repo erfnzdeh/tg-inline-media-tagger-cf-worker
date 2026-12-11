@@ -1,7 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 import schema from "../migrations/0001_init.sql?raw";
-import { applyTagEdit, Bot, parseQuery, parseTags } from "../src/bot.ts";
+import { applyTagEdit, Bot, MAX_TAG_LEN, MAX_TAGS, parseQuery, parseTags } from "../src/bot.ts";
 import type { TgApi, TgMessage } from "../src/telegram.ts";
 
 const OWNER = 111;
@@ -57,6 +57,12 @@ describe("tag parsing", () => {
 	});
 	it("adds and removes with + and -", () => {
 		expect(applyTagEdit(["a", "b"], "+c -a +b")).toEqual(["b", "c"]);
+	});
+	it("allows 40 tags of up to 128 characters", () => {
+		expect([MAX_TAGS, MAX_TAG_LEN]).toEqual([40, 128]);
+		const many = Array.from({ length: 50 }, (_, i) => `t${i}`).join(" ");
+		expect(applyTagEdit([], many)).toHaveLength(40);
+		expect(parseTags("x".repeat(200))[0]).toHaveLength(128);
 	});
 	it("reads a kind filter from inline queries", () => {
 		expect(parseQuery("gif: fun")).toEqual({ kind: "gif", prefixes: ["fun"] });
