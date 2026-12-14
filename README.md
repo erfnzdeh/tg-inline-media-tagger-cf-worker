@@ -1,69 +1,152 @@
 # tg-inline-media-tagger-cf-worker
 
-A personal Telegram bot ([@PouriVaultBot](https://t.me/PouriVaultBot)) for tagging stickers, GIFs, videos, photos and voice messages, then finding them with inline search in any chat. It runs on Cloudflare's free tier: one Worker plus one D1 database.
+I kept losing good stickers and GIFs in Telegram, so I made a bot that remembers them for me. I send it a sticker, GIF, video, photo or voice message, give it a few tags, and later I type `@MyBot cat` in any chat to find it and send it.
+
+It's a personal bot: each copy serves one person and ignores everyone else. Mine only answers me, so to use it you run your own. It fits in Cloudflare's free tier (one Worker and one D1 database), and there's no server to look after.
 
 ## Using it
 
-1. Send or forward media to the bot, then send its tags (space separated). A caption on the media counts as tags.
-2. In any chat, type `@PouriVaultBot cat`. Several words must all match, and each word matches the start of a tag. Add `gif:`, `sticker:`, `video:`, `photo:` or `voice:` to limit the type. An empty query shows the newest items.
-3. To change tags, reply to the media with new tags, or send `/edit_ID` and then the tags. `funny cat` replaces the tags, and `+cute -cat` adds or removes them.
+**Save something.** Send or forward media to the bot, then send its tags in the next message, separated by spaces. If the media has a caption, the caption becomes the tags.
 
-Commands: `/list [tag]`, `/listgifs`, `/liststickers`, `/listvideos`, `/listphotos`, `/listvoices`, `/untagged`, `/tags`, `/count`, `/get_ID`, `/edit_ID`, `/delete_ID` (or reply `/delete` to the media), `/cancel`, `/help`.
+**Find it.** In any chat, type `@YourBot funny cat`. Every word has to match, and each word matches the start of a tag, so `ca` finds `cat`. Add `gif:`, `sticker:`, `video:`, `photo:` or `voice:` to see only that type. With nothing after the bot's name, you get your newest items.
 
-Only the owner (`OWNER_ID`) can use the bot. Anyone else gets "This is a private bot." and empty inline results.
+**Change the tags.** Reply to the media with new tags, or send `/edit_12` and then the tags (12 is the item's number). `funny cat` replaces the old tags, while `+cute -cat` adds one and removes the other.
+
+| Command | What it does |
+| --- | --- |
+| `/list [tag]` | Newest items, optionally filtered by tag |
+| `/listgifs`, `/liststickers`, `/listvideos`, `/listphotos`, `/listvoices` | The same, for one type |
+| `/untagged` | Items that still need tags |
+| `/tags` | Your tags, with counts |
+| `/count` | How many items you have |
+| `/get_12` | Send item 12 back to you |
+| `/edit_12` | Tag item 12 again |
+| `/delete_12` | Delete item 12 (or reply `/delete` to the media) |
+| `/cancel` | Stop tagging the last item |
+| `/help` | A short version of this section |
+
+## Set up your own
+
+You need a Telegram account, a free [Cloudflare account](https://dash.cloudflare.com/sign-up), and a recent Node.js (22.23+, 24.22+ or 26.12+).
+
+### 1. Create the bot
+
+Talk to [@BotFather](https://t.me/BotFather):
+
+1. Send `/newbot`, pick a name and a username, and save the token it gives you.
+2. Send `/setinline`, choose your bot, and type a placeholder such as `search your tags`. Inline search doesn't work without this step.
+
+### 2. Create a backup channel (optional)
+
+The bot can copy everything you save into a private channel, with the tags as hashtags underneath. That gives you a copy you can scroll through and search in Telegram itself.
+
+If you want it, create a private channel and add your bot as an admin that can post, edit and delete messages.
+
+### 3. Find your ids
+
+The bot needs your numeric Telegram user id, and the channel's id if you made one. Send your bot any message, post anything in the channel, then run this with your token:
+
+```bash
+curl "https://api.telegram.org/bot<YOUR_TOKEN>/getUpdates"
+```
+
+Your user id is `message.from.id`. The channel's id is `channel_post.chat.id`, and starts with `-100`.
+
+### 4. Get the code and create the database
+
+```bash
+git clone https://github.com/erfnzdeh/tg-inline-media-tagger-cf-worker.git
+cd tg-inline-media-tagger-cf-worker
+npm install
+npx cf auth login
+npx cf d1 create --name tg-media-tagger
+```
+
+The last command prints the new database's id. You need it in the next two steps.
+
+### 5. Put in your own values
+
+The values in `cloudflare.config.ts` are mine, so replace these four:
+
+| Setting | Your value |
+| --- | --- |
+| `DB` → `id` | The database id from step 4 |
+| `OWNER_ID` | Your Telegram user id |
+| `BOT_USERNAME` | Your bot's username, without the `@` |
+| `CHANNEL_ID` | Your channel's id, or `""` if you skipped the channel |
+
+Then create a file called `.secrets.json` (git already ignores it) with your bot token and a long random string. `openssl rand -hex 32` makes a good one.
+
+```json
+{
+  "BOT_TOKEN": "<YOUR_TOKEN>",
+  "WEBHOOK_SECRET": "<YOUR_RANDOM_STRING>"
+}
+```
+
+### 6. Deploy
+
+```bash
+npx cf d1 migrations apply <YOUR_DATABASE_ID>
+npx cf deploy --secrets-file .secrets.json
+```
+
+Your Worker now has an address like `https://tg-inline-media-tagger.<your-subdomain>.workers.dev`. Open it in a browser, and it should say it's running.
+
+### 7. Connect Telegram to it
+
+```bash
+curl -X POST -H "x-setup-key: <YOUR_RANDOM_STRING>" https://tg-inline-media-tagger.<your-subdomain>.workers.dev/setup
+```
+
+This points your bot at the Worker and fills in its command menu. Now send your bot a sticker.
+
+## Changing things later
+
+- **Code or config:** run `npx cf deploy`. The secrets stay on the Worker, so you don't need to send them again.
+- **Token or webhook secret:** update `.secrets.json`, deploy with `--secrets-file .secrets.json`, and repeat step 7.
+- **Command menu:** edit the list in `src/index.ts`, deploy, and repeat step 7.
+
+Keep the same bot once you've saved things. Telegram's file ids only work for the bot that received them, so a different bot can't send your old items.
+
+## If something doesn't work
+
+- **The bot doesn't reply:** open `https://api.telegram.org/bot<YOUR_TOKEN>/getWebhookInfo`. The `url` should be your Worker's address ending in `/webhook`, and `last_error_message` usually says what went wrong.
+- **It says "This is a private bot.":** `OWNER_ID` isn't your user id.
+- **Typing `@YourBot` shows nothing:** inline mode is off. Go back to `/setinline` in step 1.
+- **Nothing shows up in the channel:** check `CHANNEL_ID` and the bot's admin rights.
+
+Errors also land in the Worker's logs on the Cloudflare dashboard.
 
 ## How it works
 
-- Telegram calls `POST /webhook` on the Worker, which checks the `X-Telegram-Bot-Api-Secret-Token` header.
-- The Worker never downloads files. It stores each file's `file_id` in D1, and inline answers use Telegram's "cached" result types that point at those ids.
-- Every new item is copied into a private channel (`CHANNEL_ID`, "Pouri Vault Storage"), followed by a post listing its tags as hashtags. That post is edited when the tags change, and both posts are removed when the item is deleted. The channel is a backup you can browse and search in Telegram itself.
-- Tags live in D1 (`migrations/0001_init.sql`). Search is a prefix range query on an index, so it stays cheap as the library grows.
+Telegram sends each message and inline search to the Worker at `/webhook`, along with a secret header that the Worker checks. The Worker never downloads your media. It stores Telegram's id for each file, plus your tags, in D1, and inline results point back to those ids, so the files themselves stay on Telegram.
 
-Code: `src/index.ts` (routes), `src/bot.ts` (bot logic), `src/db.ts` (queries), `src/telegram.ts` (Bot API client).
+The code is small: `src/index.ts` has the routes, `src/bot.ts` the bot's logic, `src/db.ts` the queries and `src/telegram.ts` the Telegram client. The tables are in `migrations/0001_init.sql`.
 
-## Development
+### Does it really fit in the free tier?
+
+For one person, yes:
+
+| Resource | Free limit | What the bot uses |
+| --- | --- | --- |
+| Worker requests | 100,000 a day | One per message or inline search |
+| D1 rows read | 5 million a day | About 2 to 8 per saved item, for each search |
+| D1 rows written | 100,000 a day | A few per saved item and tag |
+| D1 storage | 500 MB per database | Ids and tags only |
+
+Rows read is the limit you'd reach first, because a search looks through your whole library, and Telegram can send several searches while you type. With 1,000 items, that's roughly 650 to 2,500 searches a day. If you do hit a limit, the bot stops working until it resets at midnight UTC. Nothing you saved is lost.
+
+## Working on the code
 
 ```bash
-npm install
-npm test            # unit + integration tests against a local D1, with a fake Telegram API
+cp .dev.vars.example .dev.vars
+npm test
 npm run typecheck
 ```
 
-Tests read local secrets from `.dev.vars` (see `.dev.vars.example`).
+The tests use a local D1 database and a fake Telegram API, so they don't touch your real bot.
 
-## Deploying
+## License
 
-The project uses the `cf` CLI and `cloudflare.config.ts`.
-
-```bash
-cf d1 migrations apply c123d4bf-655a-4e62-b826-647165eb453c   # schema changes
-cf deploy                                                     # code changes
-```
-
-Secrets (`BOT_TOKEN`, `WEBHOOK_SECRET`) are already stored on the Worker and survive deploys. Their source of truth is Bitwarden Secrets Manager (project "Global"): `TELEGRAM_BOT_TOKEN_POURIVAULT` and `TELEGRAM_WEBHOOK_SECRET_POURIVAULT`. To set or change them on the Worker, write them to `.secrets.json` (gitignored) and deploy with it:
-
-```bash
-P=06d50d04-1450-4b0e-9b22-b47b0081541e
-bws secret list $P | jq '[.[] | select(.key | endswith("_POURIVAULT"))]
-  | {BOT_TOKEN: (.[] | select(.key == "TELEGRAM_BOT_TOKEN_POURIVAULT").value),
-     WEBHOOK_SECRET: (.[] | select(.key == "TELEGRAM_WEBHOOK_SECRET_POURIVAULT").value)}' > .secrets.json
-cf deploy --secrets-file .secrets.json
-```
-
-After changing the token, secret or commands, point the bot at the Worker again:
-
-```bash
-curl -X POST -H "x-setup-key: $WEBHOOK_SECRET" https://tg-inline-media-tagger.erfnzdeh.workers.dev/setup
-```
-
-That sets the webhook (message and inline query updates only) and the command menu. Inline mode itself is switched on in @BotFather with `/setinline`.
-
-## Free tier fit
-
-| Resource | Free limit | This bot |
-| --- | --- | --- |
-| Worker requests | 100,000/day | One per message or inline keystroke |
-| CPU | 10 ms/request | About 1-3 ms |
-| D1 reads | 5M rows/day | A search reads a few rows per match |
-| D1 writes | 100k rows/day | A few rows per saved item |
-| D1 storage | 5 GB | Metadata only; files stay on Telegram |
+[MIT](LICENSE). Use it, change it, and make it your own.

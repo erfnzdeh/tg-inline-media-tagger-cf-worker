@@ -1,6 +1,7 @@
 {
 	"name": "tg-inline-media-tagger-cf-worker",
 	"private": true,
+	"license": "MIT",
 	"type": "module",
 	"scripts": {
 		"dev": "cf dev",
