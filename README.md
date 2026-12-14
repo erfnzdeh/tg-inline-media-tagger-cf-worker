@@ -31,10 +31,21 @@ You need a Telegram account, a free [Cloudflare account](https://dash.cloudflare
 
 ### 1. Create the bot
 
-Talk to [@BotFather](https://t.me/BotFather):
+Everything about the bot itself is set up in a chat with [@BotFather](https://t.me/BotFather). Two things are required:
 
-1. Send `/newbot`, pick a name and a username, and save the token it gives you.
-2. Send `/setinline`, choose your bot, and type a placeholder such as `search your tags`. Inline search doesn't work without this step.
+1. Send `/newbot`, then pick a name and a username (it has to end in `bot`). BotFather replies with a token. Save it, and keep it private: anyone who has it controls your bot.
+2. Send `/setinline`, choose your bot, and type a placeholder such as `search your tags`. This turns on inline mode, which is off by default, and the placeholder is the hint you see after typing `@YourBot`. Search doesn't work without this step.
+
+These are optional:
+
+| Send | What it's for |
+| --- | --- |
+| `/setuserpic` | A profile picture, so the bot is easy to spot in your chat list |
+| `/setabouttext` | The short text on the bot's profile, such as `My private media tagger` |
+| `/setdescription` | The text shown in an empty chat with the bot |
+| `/setjoingroups` | Choose **Disable** to keep people from adding the bot to groups. It ignores group messages anyway, and inline search still works in every chat. If you want the backup channel, do this after step 2. |
+
+You can leave the rest alone. In particular, skip `/setcommands`, because step 7 fills in the command menu for you.
 
 ### 2. Create a backup channel (optional)
 
@@ -104,7 +115,7 @@ This points your bot at the Worker and fills in its command menu. Now send your 
 ## Changing things later
 
 - **Code or config:** run `npx cf deploy`. The secrets stay on the Worker, so you don't need to send them again.
-- **Token or webhook secret:** update `.secrets.json`, deploy with `--secrets-file .secrets.json`, and repeat step 7.
+- **Token or webhook secret:** if your token leaks, send `/revoke` to BotFather to get a new one. Then update `.secrets.json`, deploy with `--secrets-file .secrets.json`, and repeat step 7.
 - **Command menu:** edit the list in `src/index.ts`, deploy, and repeat step 7.
 
 Keep the same bot once you've saved things. Telegram's file ids only work for the bot that received them, so a different bot can't send your old items.
