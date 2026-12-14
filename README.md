@@ -1,5 +1,9 @@
 # tg-inline-media-tagger-cf-worker
 
+<p align="center">
+  <img src="docs/demo.gif" width="700" alt="Typing the bot's name and a tag in a Telegram chat, then picking a GIF from the results to send it">
+</p>
+
 I kept losing good stickers and GIFs in Telegram, so I made a bot that remembers them for me. I send it a sticker, GIF, video, photo or voice message, give it a few tags, and later I type `@MyBot cat` in any chat to find it and send it.
 
 It's a personal bot: each copy serves one person and ignores everyone else. Mine only answers me, so to use it you run your own. It fits in Cloudflare's free tier (one Worker and one D1 database), and there's no server to look after.
