@@ -32,6 +32,7 @@ function msg(from: number, fields: Partial<TgMessage>): TgMessage {
 const sticker = (u: string) => ({ sticker: { file_id: `fid-${u}`, file_unique_id: u } });
 const gif = (u: string) => ({ animation: { file_id: `fid-${u}`, file_unique_id: u } });
 const video = (u: string) => ({ video: { file_id: `fid-${u}`, file_unique_id: u } });
+const videoNote = (u: string) => ({ video_note: { file_id: `fid-${u}`, file_unique_id: u } });
 
 async function resetDb() {
 	for (const t of ["tags", "pending", "items", "sqlite_sequence"]) {
@@ -207,6 +208,39 @@ describe("bot", () => {
 		expect(last("deleteMessages").params.chat_id).toBe(CHANNEL);
 		expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM items").first("n")).toBe(2);
 		expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM tags WHERE item_id = 1").first("n")).toBe(0);
+	});
+
+	it("saves, finds and sends back video messages", async () => {
+		await send(msg(OWNER, { ...video("v1"), caption: "ebi" }));
+		await send(msg(OWNER, videoNote("n1")));
+		expect(last("copyMessage").params.chat_id).toBe(CHANNEL);
+		expect(last("sendMessage").params.text).toContain("Saved video message as item 2");
+		await send(msg(OWNER, { text: "ابی Ebi" }));
+		expect(last("sendMessage").params.text).toContain("Item 2 (video message): #ابی #ebi");
+
+		await inline("round: ebi");
+		expect(last("answerInlineQuery").params.results).toEqual([
+			{ type: "video", id: "2", video_file_id: "fid-n1", title: "ابی ebi", description: "ابی ebi" },
+		]);
+
+		await send(msg(OWNER, { text: "/listrounds" }));
+		expect(last("sendMessage").params.text).toContain("/get_2");
+		expect(last("sendMessage").params.text).not.toContain("/get_1");
+
+		await send(msg(OWNER, { text: "/get_2" }));
+		// Video messages can't carry a caption, so the tags follow separately.
+		expect(last("sendVideoNote").params).toEqual({ chat_id: OWNER, video_note: "fid-n1" });
+		expect(last("sendMessage").params.text).toContain("/edit_2");
+	});
+
+	it("does not put tags on the previous item after unsupported media", async () => {
+		await send(msg(OWNER, { ...sticker("s1"), caption: "keep" }));
+		await send(msg(OWNER, {}));
+		expect(last("sendMessage").params.text).toContain("I can save");
+		await send(msg(OWNER, { text: "other tags" }));
+		expect(last("sendMessage").params.text).toContain("Send me some media first");
+		const tags = await env.DB.prepare("SELECT tag FROM tags WHERE item_id = 1").all();
+		expect(tags.results).toEqual([{ tag: "keep" }]);
 	});
 
 	it("ignores strangers", async () => {

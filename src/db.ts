@@ -1,7 +1,7 @@
 // D1 queries. Everything is scoped by owner_id so the schema can hold more than
 // one user later, even though the bot only serves its owner today.
 
-export const KINDS = ["sticker", "gif", "video", "photo", "voice"] as const;
+export const KINDS = ["sticker", "gif", "video", "photo", "voice", "video_note"] as const;
 export type Kind = (typeof KINDS)[number];
 
 export interface Item {

@@ -4,7 +4,7 @@
   <img src="docs/demo.gif" width="700" alt="Typing the bot's name and a tag in a Telegram chat, then picking a GIF from the results to send it">
 </p>
 
-I kept losing good stickers and GIFs in Telegram, so I made a bot that remembers them for me. I send it a sticker, GIF, video, photo or voice message, give it a few tags, and later I type `@MyBot cat` in any chat to find it and send it.
+I kept losing good stickers and GIFs in Telegram, so I made a bot that remembers them for me. I send it a sticker, GIF, video, photo, voice message or video message, give it a few tags, and later I type `@MyBot cat` in any chat to find it and send it.
 
 It's a personal bot: each copy serves one person and ignores everyone else. Mine only answers me, so to use it you run your own. It fits in Cloudflare's free tier (one Worker and one D1 database), and there's no server to look after.
 
@@ -12,14 +12,14 @@ It's a personal bot: each copy serves one person and ignores everyone else. Mine
 
 **Save something.** Send or forward media to the bot, then send its tags in the next message, separated by spaces. If the media has a caption, the caption becomes the tags.
 
-**Find it.** In any chat, type `@YourBot funny cat`. Every word has to match, and each word matches the start of a tag, so `ca` finds `cat`. Add `gif:`, `sticker:`, `video:`, `photo:` or `voice:` to see only that type. With nothing after the bot's name, you get your newest items.
+**Find it.** In any chat, type `@YourBot funny cat`. Every word has to match, and each word matches the start of a tag, so `ca` finds `cat`. Add `gif:`, `sticker:`, `video:`, `photo:`, `voice:` or `round:` (video messages) to see only that type. With nothing after the bot's name, you get your newest items.
 
 **Change the tags.** Reply to the media with new tags, or send `/edit_12` and then the tags (12 is the item's number). `funny cat` replaces the old tags, while `+cute -cat` adds one and removes the other.
 
 | Command | What it does |
 | --- | --- |
 | `/list [tag]` | Newest items, optionally filtered by tag |
-| `/listgifs`, `/liststickers`, `/listvideos`, `/listphotos`, `/listvoices` | The same, for one type |
+| `/listgifs`, `/liststickers`, `/listvideos`, `/listphotos`, `/listvoices`, `/listrounds` | The same, for one type |
 | `/untagged` | Items that still need tags |
 | `/tags` | Your tags, with counts |
 | `/count` | How many items you have |

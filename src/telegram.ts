@@ -22,6 +22,8 @@ export interface TgMessage {
 	video?: TgFile;
 	photo?: TgFile[];
 	voice?: TgFile;
+	/** A round video message. Telegram never sets `video` for these. */
+	video_note?: TgFile;
 	reply_to_message?: TgMessage;
 }
 

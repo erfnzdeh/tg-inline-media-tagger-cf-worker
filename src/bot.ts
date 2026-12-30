@@ -18,6 +18,16 @@ const KIND_ICON: Record<Kind, string> = {
 	video: "🎬",
 	photo: "🖼",
 	voice: "🎙",
+	video_note: "⏺",
+};
+
+const KIND_LABEL: Record<Kind, string> = {
+	sticker: "sticker",
+	gif: "gif",
+	video: "video",
+	photo: "photo",
+	voice: "voice",
+	video_note: "video message",
 };
 
 const KIND_ALIASES: Record<string, Kind> = {
@@ -35,6 +45,9 @@ const KIND_ALIASES: Record<string, Kind> = {
 	p: "photo",
 	voice: "voice",
 	voices: "voice",
+	round: "video_note",
+	rounds: "video_note",
+	r: "video_note",
 };
 
 /** Split free text into normalized tags: lowercase, no leading '#', deduped. */
@@ -84,6 +97,7 @@ export function mediaOf(msg: TgMessage): { kind: Kind; file: TgFile } | null {
 	if (msg.animation) return { kind: "gif", file: msg.animation };
 	if (msg.video) return { kind: "video", file: msg.video };
 	if (msg.voice) return { kind: "voice", file: msg.voice };
+	if (msg.video_note) return { kind: "video_note", file: msg.video_note };
 	if (msg.photo?.length) return { kind: "photo", file: msg.photo[msg.photo.length - 1]! };
 	return null;
 }
@@ -111,6 +125,10 @@ export function inlineResult(item: ItemWithTags): Record<string, unknown> {
 			return { type: "mpeg4_gif", id, mpeg4_file_id: item.file_id };
 		case "video":
 			return { type: "video", id, video_file_id: item.file_id, title, description: title };
+		case "video_note":
+			// The Bot API has no inline result type for video messages, but one
+			// offered as a cached video still arrives as a round video message.
+			return { type: "video", id, video_file_id: item.file_id, title, description: title };
 		case "photo":
 			return { type: "photo", id, photo_file_id: item.file_id };
 		case "voice":
@@ -124,20 +142,24 @@ const SEND_METHOD: Record<Kind, [string, string]> = {
 	video: ["sendVideo", "video"],
 	photo: ["sendPhoto", "photo"],
 	voice: ["sendVoice", "voice"],
+	video_note: ["sendVideoNote", "video_note"],
 };
+
+/** Kinds Telegram sends without a caption. */
+const NO_CAPTION: ReadonlySet<Kind> = new Set<Kind>(["sticker", "video_note"]);
 
 export const HELP = `<b>Your private media tagger</b>
 
-<b>Save:</b> send or forward a sticker, GIF, video, photo or voice message, then send its tags in the next message (space separated). A caption on the media works as tags too.
+<b>Save:</b> send or forward a sticker, GIF, video, photo, voice message or video message, then send its tags in the next message (space separated). A caption on the media works as tags too.
 
 <b>Change tags:</b> reply to the media with new tags, or use /edit_ID then send tags.
 • <code>funny cat</code> replaces the tags
 • <code>+cute -cat</code> adds or removes tags
 
-<b>Search anywhere:</b> type <code>@BOT tag</code> in any chat. Several words must all match, and each word matches the start of a tag. Add <code>gif:</code>, <code>sticker:</code>, <code>video:</code>, <code>photo:</code> or <code>voice:</code> to limit the type.
+<b>Search anywhere:</b> type <code>@BOT tag</code> in any chat. Several words must all match, and each word matches the start of a tag. Add <code>gif:</code>, <code>sticker:</code>, <code>video:</code>, <code>photo:</code>, <code>voice:</code> or <code>round:</code> (video messages) to limit the type.
 
 <b>Commands</b>
-/list [tag]: newest items (also /listgifs, /liststickers, /listvideos, /listphotos, /listvoices)
+/list [tag]: newest items (also /listgifs, /liststickers, /listvideos, /listphotos, /listvoices, /listrounds)
 /untagged: items with no tags
 /tags: all tags with counts
 /count: how many items you have
@@ -187,7 +209,9 @@ export class Bot {
 
 		const text = msg.text?.trim();
 		if (!text) {
-			await this.reply(msg, "I can save stickers, GIFs, videos, photos and voice messages.");
+			// Otherwise the tags meant for this message would land on the last item.
+			await this.store.clearPending(owner);
+			await this.reply(msg, "I can save stickers, GIFs, videos, photos, voice messages and video messages.");
 			return;
 		}
 		if (text.startsWith("/")) return this.onCommand(msg, owner, text);
@@ -228,7 +252,7 @@ export class Bot {
 
 		const tags = isNew ? [] : await this.store.tagsOf(item.id);
 		const head = isNew
-			? `Saved ${kind} as item ${item.id}.`
+			? `Saved ${KIND_LABEL[kind]} as item ${item.id}.`
 			: `Already saved as item ${item.id}: ${tagLine(tags)}`;
 		const ask = isNew
 			? "Now send its tags, separated by spaces."
@@ -248,7 +272,7 @@ export class Bot {
 		await this.syncChannelTags(item, tags);
 		await this.reply(
 			msg,
-			`✅ Item ${item.id} (${item.kind}): ${tagLine(tags)}\nSearch it with <code>@${this.botUsername} ${escapeHtml(tags[0] ?? "")}</code>`,
+			`✅ Item ${item.id} (${KIND_LABEL[item.kind]}): ${tagLine(tags)}\nSearch it with <code>@${this.botUsername} ${escapeHtml(tags[0] ?? "")}</code>`,
 		);
 	}
 
@@ -317,7 +341,8 @@ export class Bot {
 			case "liststickers":
 			case "listvideos":
 			case "listphotos":
-			case "listvoices": {
+			case "listvoices":
+			case "listrounds": {
 				const kind = name === "list" ? undefined : KIND_ALIASES[name.slice(4)];
 				return this.cmdList(msg, owner, kind, arg);
 			}
@@ -360,7 +385,7 @@ export class Bot {
 		const counts = await this.store.countByKind(owner);
 		const total = Object.values(counts).reduce((a, b) => a + b, 0);
 		const untagged = await this.store.countUntagged(owner);
-		const lines = KINDS.map((k) => `${KIND_ICON[k]} ${k}: ${counts[k] ?? 0}`);
+		const lines = KINDS.map((k) => `${KIND_ICON[k]} ${KIND_LABEL[k]}: ${counts[k] ?? 0}`);
 		await this.reply(msg, `<b>${total} items</b>\n${lines.join("\n")}\nUntagged: ${untagged}`);
 	}
 
@@ -408,9 +433,10 @@ export class Bot {
 	private async cmdGet(msg: TgMessage, item: Item) {
 		const tags = await this.store.tagsOf(item.id);
 		const [method, field] = SEND_METHOD[item.kind];
-		const caption = item.kind === "sticker" ? {} : { caption: `Item ${item.id}: ${tagLine(tags)}`, parse_mode: "HTML" };
+		const noCaption = NO_CAPTION.has(item.kind);
+		const caption = noCaption ? {} : { caption: `Item ${item.id}: ${tagLine(tags)}`, parse_mode: "HTML" };
 		await this.api.call(method, { chat_id: msg.chat.id, [field]: item.file_id, ...caption });
-		if (item.kind === "sticker") {
+		if (noCaption) {
 			await this.reply(msg, `Item ${item.id}: ${tagLine(tags)}  /edit_${item.id}  /delete_${item.id}`);
 		}
 	}
